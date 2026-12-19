@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ELSA COFFEE HOUSE - Digital Loyalty Card</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects (deferred so page loads fast) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js" defer></script>
+    <!-- QRCode.js for generating printable customer QR codes (deferred so page loads fast) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        espresso: '#2C1A11',
+                        roast: '#4E3122',
+                        latte: '#C89F72',
+                        gold: '#E5B94C',
+                        cream: '#FAF4EC',
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        /* Custom shimmer for FREE slot */
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .gold-shimmer {
+            background: linear-gradient(90deg, #C89F72 0%, #F3D16B 50%, #C89F72 100%);
+            background-size: 200% 100%;
+            animation: shimmer 3s infinite linear;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.6); opacity: 0; }
+            70% { transform: scale(1.12); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .stamp-pop {
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-cream min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 font-sans text-espresso antialiased selection:bg-latte selection:text-espresso">
+
+    <!-- Main Container -->
+    <main class="w-full flex flex-col items-center justify-center gap-5">
+
+        <!-- PHASE 1: Clean Customer Name Entry -->
+        <section id="namePhase" class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-roast/10 p-7 sm:p-8 flex flex-col items-center gap-6">
+            <!-- Brand Logo -->
+            <div class="flex flex-col items-center gap-2">
+                <div class="w-16 h-16 rounded-2xl bg-espresso flex items-center justify-center shadow-md border border-latte/40">
+                    <!-- Coffee Cup SVG -->
+                    <svg class="w-9 h-9 text-latte" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 0 1 0 8h-1" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 1v3M10 1v3M14 1v3" />
+                    </svg>
+                </div>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold tracking-wide text-espresso text-center">
+                    ELSA COFFEE HOUSE
+                </h1>
+            </div>
+
+            <!-- Minimal Name Form -->
+            <form id="nameForm" class="w-full flex flex-col gap-4">
+                <input
+                    id="customerNameInput"
+                    type="text"
+                    placeholder="ENTER NAME"
+                    autocomplete="name"
+                    required
+                    class="w-full px-4 py-4 rounded-2xl bg-cream/70 border border-roast/20 text-center text-espresso font-bold tracking-widest placeholder:text-roast/40 focus:outline-none focus:ring-2 focus:ring-latte focus:border-latte transition"
+                />
+                <button
+                    type="submit"
+                    class="w-full bg-espresso hover:bg-roast active:scale-[0.98] text-cream font-bold py-4 rounded-2xl shadow-md transition cursor-pointer tracking-wide"
+                >
+                    Continue
+                </button>
+            </form>
+        </section>
+
+        <!-- PHASE 2: Customer View (Read-Only Loyalty Card) -->
+        <section id="cardPhase" class="w-full max-w-2xl hidden flex-col items-center gap-4">
+            <!-- Top Bar -->
+            <div class="w-full flex items-center justify-between px-1">
+                <span class="text-xs font-semibold uppercase tracking-wider text-roast/70">Digital Loyalty Card</span>
+                <button id="changeNameBtn" type="button" class="text-xs font-semibold bg-white border border-roast/15 text-roast hover:text-espresso px-3.5 py-1.5 rounded-xl shadow-sm transition cursor-pointer">
+                    Change Name
+                </button>
+            </div>
+
+            <!-- Rectangular Loyalty Card -->
+            <div class="w-full bg-gradient-to-br from-espresso via-roast to-espresso rounded-3xl p-5 sm:p-7 shadow-2xl border border-latte/40 text-cream relative overflow-hidden">
+                <!-- Decorative Glow -->
+                <div class="absolute -top-20 -right-20 w-56 h-56 bg-latte/15 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-20 -left-20 w-56 h-56 bg-gold/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <!-- Card Header -->
+                <div class="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-latte/25">
+                    <div>
+                        <p class="text-[10px] sm:text-xs uppercase tracking-[0.22em] text-latte font-semibold">ELSA COFFEE HOUSE</p>
+                        <h2 id="customerNameDisplay" class="font-serif text-xl sm:text-2xl font-bold text-cream mt-0.5">Customer</h2>
+                    </div>
+                    <div class="flex items-center gap-2 self-start sm:self-center">
+                        <span id="rewardStatusLabel" class="text-[11px] font-bold px-3 py-1 rounded-full bg-latte/20 text-gold border border-gold/30">
+                            Collect stamps for rewards
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 10 Circular Stamp Slots (5x2 Grid) -->
+                <div id="stampGrid" class="relative grid grid-cols-5 gap-2.5 sm:gap-4 my-6">
+                    <!-- Populated by JavaScript -->
+                </div>
+
+                <!-- Progress Bar & Counter -->
+                <div class="relative flex flex-col gap-2">
+                    <div class="flex items-center justify-between text-xs font-medium text-cream/85">
+                        <span id="progressText">0 / 10 Stamps</span>
+                        <span id="progressPercent">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-black/30 rounded-full overflow-hidden border border-white/10">
+                        <div id="progressBar" class="h-full bg-gradient-to-r from-latte to-gold rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Reward Legend -->
+                <div class="relative mt-4 pt-3 border-t border-latte/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-cream/80">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-gold inline-block"></span>
+                        <span>Slot 5: <strong class="text-gold">50% FREE</strong></span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+                        <span>Slot 10: <strong class="text-emerald-300">FREE</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-[11px] text-roast/65 text-center px-2">
+                Show this card to the barista at the counter to receive your stamps.
+            </p>
+        </section>
+
+        <!-- PHASE 3: Owner Dashboard (Search Customers & Manage Stamps) -->
+        <section id="ownerPhase" class="w-full max-w-2xl hidden flex-col items-center gap-5">
+            <div class="w-full flex items-center justify-between px-1">
+                <div>
+                    <h2 class="font-serif text-2xl font-bold text-espresso leading-tight">Owner Dashboard</h2>
+                    <p class="text-xs text-roast/75">Search customer name to add or redeem stamps</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="showQrBtn" type="button" class="text-xs font-semibold bg-latte/25 border border-latte/60 text-espresso hover:brightness-95 px-3 py-2 rounded-xl shadow-sm transition cursor-pointer">
+                        QR Code
+                    </button>
+                    <button id="changePinBtn" type="button" class="text-xs font-semibold bg-cream border border-latte/50 text-espresso hover:brightness-95 px-3 py-2 rounded-xl shadow-sm transition cursor-pointer">
+                        Change PIN
+                    </button>
+                    <button id="exitOwnerBtn" type="button" class="text-xs font-semibold bg-white border border-roast/15 text-roast hover:text-espresso px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+                        Exit Owner
+                    </button>
+                </div>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="w-full">
+                <input
+                    id="ownerSearchInput"
+                    type="text"
+                    placeholder="Search customer name..."
+                    class="w-full px-4 py-3.5 rounded-2xl bg-white border border-roast/15 text-espresso placeholder:text-roast/45 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-latte"
+                />
+            </div>
+
+            <!-- Selected Customer Controls Panel -->
+            <div id="ownerSelectedPanel" class="w-full hidden flex-col gap-3 bg-white rounded-3xl p-5 border border-roast/10 shadow-md">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wider text-roast/60 font-semibold">Selected Customer</p>
+                        <h3 id="ownerSelectedName" class="font-serif text-xl font-bold text-espresso">Customer</h3>
+                    </div>
+                    <span id="ownerSelectedStamps" class="bg-cream text-espresso font-bold text-sm px-3.5 py-1.5 rounded-full border border-latte/40">0 / 10</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <button id="addStampBtn" type="button" class="bg-espresso hover:bg-roast active:scale-95 text-cream font-semibold py-3 rounded-2xl text-xs sm:text-sm transition cursor-pointer">
+                        + Add Stamp
+                    </button>
+                    <button id="redeemBtn" type="button" disabled class="bg-gradient-to-r from-latte to-gold disabled:opacity-40 disabled:cursor-not-allowed text-espresso font-bold py-3 rounded-2xl text-xs sm:text-sm transition cursor-pointer">
+                        Redeem
+                    </button>
+                    <button id="resetBtn" type="button" class="bg-gray-100 hover:bg-gray-200 text-roast font-semibold py-3 rounded-2xl text-xs sm:text-sm transition cursor-pointer">
+                        Reset Card
+                    </button>
+                </div>
+            </div>
+
+            <!-- Customer List -->
+            <div class="w-full flex flex-col gap-2.5" id="ownerCustomerList">
+                <p class="text-xs text-center text-roast/60 py-6">No customers yet.</p>
+            </div>
+        </section>
+
+        <!-- Subtle Owner Mode Link -->
+        <button id="ownerModeTrigger" type="button" class="mt-2 text-xs font-medium text-roast/55 hover:text-espresso underline underline-offset-4 transition cursor-pointer">
+            Owner Mode
+        </button>
+    </main>
+
+    <!-- Custom Modal -->
+    <div id="customModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-roast/10 flex flex-col items-center text-center gap-3">
+            <div id="modalIcon" class="w-14 h-14 rounded-2xl bg-cream flex items-center justify-center shadow-inner"></div>
+            <h3 id="modalTitle" class="font-serif text-xl font-bold text-espresso"></h3>
+            <div id="modalMessage" class="w-full text-sm text-roast/85"></div>
+            <div id="modalActions" class="w-full flex items-center gap-2.5 mt-2"></div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 opacity-0 pointer-events-none transition-all duration-300 bg-espresso text-cream text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg border border-latte/30">
+        <span id="toastMessage"></span>
+    </div>
+
+    <!-- Application Script (Firebase + Fallback Local State) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Constants & State
+        const TOTAL_SLOTS = 10;
+        let ownerPin = '1234'; // Default PIN, can be changed anytime in Owner Mode
+        const OWNER_RECOVERY_KEY = 'ELSA-OWNER'; // Secret recovery code (only you know this)
+
+        let currentCustomerName = '';
+        let currentCustomerId = '';
+        let stamps = 0;
+        let claimed50 = false;
+        let allCustomers = []; // [{ id, name, stamps, claimed50 }]
+        let selectedOwnerCustomerId = null;
+
+        // Firebase references (if environment provides config)
+        let db = null;
+        let auth = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'elsa-coffee-loyalty';
+        let currentUser = null;
+        let unsubscribeCustomer = null;
+        let unsubscribeAllCustomers = null;
+
+        // DOM Elements
+        const namePhase = document.getElementById('namePhase');
+        const nameForm = document.getElementById('nameForm');
+        const customerNameInput = document.getElementById('customerNameInput');
+
+        const cardPhase = document.getElementById('cardPhase');
+        const customerNameDisplay = document.getElementById('customerNameDisplay');
+        const changeNameBtn = document.getElementById('changeNameBtn');
+        const stampGrid = document.getElementById('stampGrid');
+        const progressText = document.getElementById('progressText');
+        const progressPercent = document.getElementById('progressPercent');
+        const progressBar = document.getElementById('progressBar');
+        const rewardStatusLabel = document.getElementById('rewardStatusLabel');
+
+        const ownerPhase = document.getElementById('ownerPhase');
+        const ownerModeTrigger = document.getElementById('ownerModeTrigger');
+        const exitOwnerBtn = document.getElementById('exitOwnerBtn');
+        const showQrBtn = document.getElementById('showQrBtn');
+        const changePinBtn = document.getElementById('changePinBtn');
+        const ownerSearchInput = document.getElementById('ownerSearchInput');
+        const ownerCustomerList = document.getElementById('ownerCustomerList');
+        const ownerSelectedPanel = document.getElementById('ownerSelectedPanel');
+        const ownerSelectedName = document.getElementById('ownerSelectedName');
+        const ownerSelectedStamps = document.getElementById('ownerSelectedStamps');
+        const addStampBtn = document.getElementById('addStampBtn');
+        const redeemBtn = document.getElementById('redeemBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        const customModal = document.getElementById('customModal');
+        const modalIcon = document.getElementById('modalIcon');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const modalActions = document.getElementById('modalActions');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+
+        // Helper: sanitize customer ID from name
+        function toCustomerId(name) {
+            return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'guest';
+        }
+
+        // Helper: Sound effect using Tone.js
+        function playStampSound() {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.2 }
+                    }).toDestination();
+                    synth.triggerAttackRelease('C5', '8n');
+                }
+            } catch (e) {
+                // Ignore audio errors if user hasn't interacted yet
+            }
+        }
+
+        // Helper: Toast Notification
+        let toastTimer = null;
+        function showToast(msg) {
+            toastMessage.textContent = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+                toast.classList.remove('opacity-100');
+            }, 2400);
+        }
+
+        // Helper: Close Modal
+        function closeModal() {
+            customModal.classList.add('hidden');
+            customModal.classList.remove('flex');
+        }
+
+        // Initialize Firebase if available
+        async function initCloud() {
+            try {
+                if (typeof __firebase_config !== 'undefined') {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+
+                    // Listen to Owner PIN changes in cloud
+                    const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'owner');
+                    onSnapshot(settingsRef, (snap) => {
+                        if (snap.exists() && snap.data().pin) {
+                            ownerPin = String(snap.data().pin);
+                        }
+                    }, (err) => console.error('Settings sync error:', err));
+
+                    // Listen to all customers for Owner Dashboard
+                    const customersRef = collection(db, 'artifacts', appId, 'public', 'data', 'customers');
+                    unsubscribeAllCustomers = onSnapshot(customersRef, (snapshot) => {
+                        allCustomers = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                        if (!ownerPhase.classList.contains('hidden')) {
+                            renderOwnerList();
+                            if (selectedOwnerCustomerId) {
+                                updateOwnerSelectedPanel();
+                            }
+                        }
+                    }, (err) => console.error('Customers sync error:', err));
+                }
+            } catch (err) {
+                console.error('Cloud init failed, running in local memory mode:', err);
+            }
+        }
+
+        // Save customer record (Cloud + in-memory)
+        async function saveCustomerRecord(id, name, stampCount, isClaimed50 = false) {
+            const idx = allCustomers.findIndex(c => c.id === id);
+            if (idx >= 0) {
+                allCustomers[idx].name = name;
+                allCustomers[idx].stamps = stampCount;
+                allCustomers[idx].claimed50 = isClaimed50;
+            } else {
+                allCustomers.push({ id, name, stamps: stampCount, claimed50: isClaimed50 });
+            }
+
+            if (db && currentUser) {
+                try {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'customers', id);
+                    await setDoc(ref, { name, stamps: stampCount, claimed50: isClaimed50, updatedAt: Date.now() }, { merge: true });
+                } catch (err) {
+                    console.error('Failed to save customer:', err);
+                }
+            }
+        }
+
+        // Save new Owner PIN
+        async function saveOwnerPin(newPin) {
+            ownerPin = newPin;
+            if (db && currentUser) {
+                try {
+                    const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'owner');
+                    await setDoc(settingsRef, { pin: newPin, updatedAt: Date.now() }, { merge: true });
+                } catch (err) {
+                    console.error('Failed to save PIN:', err);
+                }
+            }
+        }
+
+        // Render the 10-slot Customer Loyalty Card
+        function renderCard() {
+            customerNameDisplay.textContent = currentCustomerName || 'Customer';
+            stampGrid.innerHTML = '';
+
+            for (let i = 1; i <= TOTAL_SLOTS; i++) {
+                const isStamped = i <= stamps;
+                const isFifth = i === 5;
+                const isTenth = i === 10;
+
+                const slot = document.createElement('div');
+                let slotClasses = 'aspect-square rounded-full flex flex-col items-center justify-center relative border-2 transition-all duration-300 select-none ';
+
+                if (isStamped) {
+                    slotClasses += isTenth
+                        ? 'gold-shimmer border-yellow-200 text-espresso shadow-lg stamp-pop'
+                        : 'bg-latte border-gold text-espresso shadow-md stamp-pop';
+                } else {
+                    slotClasses += isFifth || isTenth
+                        ? 'bg-black/25 border-gold/60 text-gold/90'
+                        : 'bg-black/20 border-latte/35 text-cream/55';
+                }
+
+                slot.className = slotClasses;
+
+                if (isStamped) {
+                    slot.innerHTML = `
+                        <svg class="w-5 h-5 sm:w-7 sm:h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span class="text-[9px] font-bold leading-none mt-0.5">${isTenth ? 'FREE' : isFifth ? '50%' : i}</span>
+                    `;
+                } else {
+                    if (isFifth) {
+                        slot.innerHTML = `
+                            <span class="text-[9px] sm:text-[11px] font-extrabold leading-tight text-center">50%<br/>FREE</span>
+                        `;
+                    } else if (isTenth) {
+                        slot.innerHTML = `
+                            <span class="text-[10px] sm:text-xs font-extrabold tracking-tight">FREE</span>
+                        `;
+                    } else {
+                        slot.innerHTML = `<span class="text-xs sm:text-sm font-bold">${i}</span>`;
+                    }
+                }
+
+                stampGrid.appendChild(slot);
+            }
+
+            const pct = Math.round((stamps / TOTAL_SLOTS) * 100);
+            progressText.textContent = `${stamps} / ${TOTAL_SLOTS} Stamps`;
+            progressPercent.textContent = `${pct}%`;
+            progressBar.style.width = `${pct}%`;
+
+            if (stamps >= 10) {
+                rewardStatusLabel.textContent = '🎉 FREE Drink Unlocked!';
+                rewardStatusLabel.className = 'text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-300/40';
+            } else if (stamps >= 5) {
+                if (claimed50) {
+                    rewardStatusLabel.textContent = '✓ Claimed 50%';
+                    rewardStatusLabel.className = 'text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-300/40';
+                } else {
+                    rewardStatusLabel.textContent = '✨ 50% FREE Unlocked!';
+                    rewardStatusLabel.className = 'text-[11px] font-bold px-3 py-1 rounded-full bg-gold/25 text-gold border border-gold/40';
+                }
+            } else {
+                rewardStatusLabel.textContent = `${5 - stamps} more for 50% FREE`;
+                rewardStatusLabel.className = 'text-[11px] font-bold px-3 py-1 rounded-full bg-latte/20 text-gold border border-gold/30';
+            }
+        }
+
+        // Phase Switching
+        function showNamePhase() {
+            namePhase.classList.remove('hidden');
+            namePhase.classList.add('flex');
+            cardPhase.classList.add('hidden');
+            cardPhase.classList.remove('flex');
+            ownerPhase.classList.add('hidden');
+            ownerPhase.classList.remove('flex');
+            ownerModeTrigger.classList.remove('hidden');
+        }
+
+        function showCardPhase() {
+            namePhase.classList.add('hidden');
+            namePhase.classList.remove('flex');
+            cardPhase.classList.remove('hidden');
+            cardPhase.classList.add('flex');
+            ownerPhase.classList.add('hidden');
+            ownerPhase.classList.remove('flex');
+            ownerModeTrigger.classList.remove('hidden');
+            renderCard();
+        }
+
+        function showOwnerPhase() {
+            namePhase.classList.add('hidden');
+            namePhase.classList.remove('flex');
+            cardPhase.classList.add('hidden');
+            cardPhase.classList.remove('flex');
+            ownerPhase.classList.remove('hidden');
+            ownerPhase.classList.add('flex');
+            ownerModeTrigger.classList.add('hidden');
+            renderOwnerList();
+            updateOwnerSelectedPanel();
+        }
+
+        // Subscribe to a single customer card for real-time updates
+        function watchCustomerCard(id) {
+            if (unsubscribeCustomer) {
+                unsubscribeCustomer();
+                unsubscribeCustomer = null;
+            }
+            if (db && currentUser) {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'customers', id);
+                unsubscribeCustomer = onSnapshot(ref, (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        if (typeof data.stamps === 'number') {
+                            stamps = data.stamps;
+                        }
+                        if (typeof data.claimed50 === 'boolean') {
+                            claimed50 = data.claimed50;
+                        }
+                        if (!cardPhase.classList.contains('hidden')) {
+                            renderCard();
+                        }
+                    }
+                }, (err) => console.error('Customer card sync error:', err));
+            }
+        }
+
+        // Customer Name Form Submit (instant transition, background cloud sync)
+        nameForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const rawName = customerNameInput.value.trim();
+            if (!rawName) return;
+
+            currentCustomerName = rawName;
+            currentCustomerId = toCustomerId(rawName);
+
+            // Show card immediately using in-memory data so there is zero waiting
+            const existing = allCustomers.find(c => c.id === currentCustomerId);
+            stamps = existing && typeof existing.stamps === 'number' ? existing.stamps : 0;
+            claimed50 = existing ? !!existing.claimed50 : false;
+            showCardPhase();
+
+            // Sync with cloud in the background
+            (async () => {
+                if (!existing && db && currentUser) {
+                    try {
+                        const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'customers', currentCustomerId));
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            stamps = typeof data.stamps === 'number' ? data.stamps : 0;
+                            claimed50 = !!data.claimed50;
+                            renderCard();
+                        } else {
+                            await saveCustomerRecord(currentCustomerId, currentCustomerName, stamps, claimed50);
+                        }
+                    } catch (err) {
+                        console.error('Background sync error:', err);
+                    }
+                } else {
+                    await saveCustomerRecord(currentCustomerId, currentCustomerName, stamps, claimed50);
+                }
+                watchCustomerCard(currentCustomerId);
+            })();
+        });
+
+        // Change Name Button
+        changeNameBtn.addEventListener('click', () => {
+            customerNameInput.value = currentCustomerName;
+            showNamePhase();
+            customerNameInput.focus();
+        });
+
+        // Render Owner Customer List (filtered by search)
+        function renderOwnerList() {
+            const query = ownerSearchInput.value.trim().toLowerCase();
+            const filtered = allCustomers
+                .filter(c => (c.name || '').toLowerCase().includes(query))
+                .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+            if (filtered.length === 0) {
+                ownerCustomerList.innerHTML = `<p class="text-xs text-center text-roast/60 py-6">No matching customers found.</p>`;
+                return;
+            }
+
+            ownerCustomerList.innerHTML = '';
+            filtered.forEach(c => {
+                const isSelected = c.id === selectedOwnerCustomerId;
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = `w-full flex items-center justify-between p-4 rounded-2xl border transition cursor-pointer text-left ${
+                    isSelected
+                        ? 'bg-espresso text-cream border-espresso shadow-md'
+                        : 'bg-white text-espresso border-roast/10 hover:border-latte shadow-sm'
+                }`;
+                row.innerHTML = `
+                    <div>
+                        <p class="font-bold text-sm">${c.name}</p>
+                        <p class="text-[11px] ${isSelected ? 'text-cream/75' : 'text-roast/60'}">
+                            ${c.stamps >= 10 ? 'FREE Drink Ready' : c.stamps >= 5 ? (c.claimed50 ? 'Claimed 50%' : '50% FREE Unlocked') : 'In Progress'}
+                        </p>
+                    </div>
+                    <span class="font-bold text-xs px-3 py-1 rounded-full ${
+                        isSelected ? 'bg-latte text-espresso' : 'bg-cream text-espresso border border-latte/40'
+                    }">${c.stamps || 0} / 10</span>
+                `;
+                row.addEventListener('click', () => {
+                    selectedOwnerCustomerId = c.id;
+                    renderOwnerList();
+                    updateOwnerSelectedPanel();
+                });
+                ownerCustomerList.appendChild(row);
+            });
+        }
+
+        // Update Selected Customer Panel in Owner Dashboard
+        function updateOwnerSelectedPanel() {
+            const customer = allCustomers.find(c => c.id === selectedOwnerCustomerId);
+            if (!customer) {
+                ownerSelectedPanel.classList.add('hidden');
+                ownerSelectedPanel.classList.remove('flex');
+                return;
+            }
+            ownerSelectedPanel.classList.remove('hidden');
+            ownerSelectedPanel.classList.add('flex');
+            ownerSelectedName.textContent = customer.name;
+            ownerSelectedStamps.textContent = `${customer.stamps || 0} / 10`;
+
+            const current = customer.stamps || 0;
+            if (current >= 10) {
+                redeemBtn.disabled = false;
+                redeemBtn.textContent = 'Redeem';
+            } else if (current >= 5 && customer.claimed50) {
+                redeemBtn.disabled = true;
+                redeemBtn.textContent = 'Claimed 50%';
+            } else if (current >= 5) {
+                redeemBtn.disabled = false;
+                redeemBtn.textContent = 'Redeem';
+            } else {
+                redeemBtn.disabled = true;
+                redeemBtn.textContent = 'Redeem';
+            }
+        }
+
+        ownerSearchInput.addEventListener('input', renderOwnerList);
+
+        // Owner Controls: Add Stamp
+        addStampBtn.addEventListener('click', async () => {
+            const customer = allCustomers.find(c => c.id === selectedOwnerCustomerId);
+            if (!customer) return;
+            if ((customer.stamps || 0) >= TOTAL_SLOTS) {
+                showToast('Card is already full (10/10). Redeem first!');
+                return;
+            }
+            const nextStamps = (customer.stamps || 0) + 1;
+            const keepClaimed50 = !!customer.claimed50;
+            await saveCustomerRecord(customer.id, customer.name, nextStamps, keepClaimed50);
+            if (customer.id === currentCustomerId) {
+                stamps = nextStamps;
+                claimed50 = keepClaimed50;
+            }
+            playStampSound();
+            renderOwnerList();
+            updateOwnerSelectedPanel();
+            showToast(`Added stamp for ${customer.name} (${nextStamps}/10)`);
+        });
+
+        // Owner Controls: Redeem Reward
+        redeemBtn.addEventListener('click', async () => {
+            const customer = allCustomers.find(c => c.id === selectedOwnerCustomerId);
+            if (!customer) return;
+            const current = customer.stamps || 0;
+            if (current < 5) return;
+
+            if (current >= 10) {
+                await saveCustomerRecord(customer.id, customer.name, 0, false);
+                if (customer.id === currentCustomerId) {
+                    stamps = 0;
+                    claimed50 = false;
+                }
+                renderOwnerList();
+                updateOwnerSelectedPanel();
+                showToast(`Redeemed FREE Drink for ${customer.name}!`);
+            } else {
+                await saveCustomerRecord(customer.id, customer.name, current, true);
+                if (customer.id === currentCustomerId) {
+                    claimed50 = true;
+                }
+                renderOwnerList();
+                updateOwnerSelectedPanel();
+                showToast(`Claimed 50% for ${customer.name}!`);
+            }
+        });
+
+        // Owner Controls: Reset Card
+        resetBtn.addEventListener('click', async () => {
+            const customer = allCustomers.find(c => c.id === selectedOwnerCustomerId);
+            if (!customer) return;
+            await saveCustomerRecord(customer.id, customer.name, 0, false);
+            if (customer.id === currentCustomerId) {
+                stamps = 0;
+                claimed50 = false;
+            }
+            renderOwnerList();
+            updateOwnerSelectedPanel();
+            showToast(`Reset card for ${customer.name}.`);
+        });
+
+        // Owner Login Modal
+        function promptOwnerPin() {
+            modalIcon.innerHTML = `<span class="text-3xl">🔒</span>`;
+            modalTitle.textContent = 'Owner Login';
+            modalMessage.innerHTML = `
+                <input id="pinInput" type="password" maxlength="8" placeholder="Enter PIN (default: 1234)"
+                    class="w-full px-4 py-3 mt-1 rounded-xl border border-roast/25 text-center font-mono text-base focus:outline-none focus:ring-2 focus:ring-latte" />
+                <p id="pinErrorMsg" class="hidden text-xs font-semibold text-red-600 mt-2">Incorrect PIN.</p>
+                <button id="forgotPinBtn" type="button" class="hidden mt-2 text-xs font-semibold text-roast/80 hover:text-espresso underline underline-offset-2 cursor-pointer">
+                    Forgot PIN? Change PIN
+                </button>
+            `;
+            modalActions.innerHTML = '';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.className = 'flex-1 bg-gray-100 hover:bg-gray-200 text-roast font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            cancelBtn.addEventListener('click', closeModal);
+
+            const loginBtn = document.createElement('button');
+            loginBtn.textContent = 'Enter';
+            loginBtn.className = 'flex-1 bg-espresso hover:bg-roast text-cream font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            loginBtn.addEventListener('click', () => {
+                const pinVal = document.getElementById('pinInput')?.value.trim();
+                if (pinVal === ownerPin) {
+                    closeModal();
+                    showOwnerPhase();
+                } else {
+                    document.getElementById('pinErrorMsg')?.classList.remove('hidden');
+                    document.getElementById('forgotPinBtn')?.classList.remove('hidden');
+                    showToast('Incorrect PIN.');
+                }
+            });
+
+            modalActions.appendChild(cancelBtn);
+            modalActions.appendChild(loginBtn);
+            customModal.classList.remove('hidden');
+            customModal.classList.add('flex');
+
+            setTimeout(() => {
+                const pinInputEl = document.getElementById('pinInput');
+                document.getElementById('forgotPinBtn')?.addEventListener('click', promptRecoveryPin);
+                pinInputEl?.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') loginBtn.click();
+                });
+                pinInputEl?.focus();
+            }, 50);
+        }
+
+        // Private Recovery Code Prompt (only owner with recovery code can reset PIN)
+        function promptRecoveryPin() {
+            modalIcon.innerHTML = `<span class="text-3xl">🛡️</span>`;
+            modalTitle.textContent = 'Owner Verification';
+            modalMessage.innerHTML = `
+                <p class="text-xs text-roast/75 mb-3">Enter your secret Owner Recovery Code to reset the PIN.</p>
+                <input id="recoveryInput" type="password" placeholder="Recovery Code" autocapitalize="characters" autocomplete="off"
+                    class="w-full px-4 py-3 rounded-xl border border-roast/25 text-center font-mono text-base focus:outline-none focus:ring-2 focus:ring-latte" />
+                <p id="recoveryErrorMsg" class="hidden text-xs font-semibold text-red-600 mt-2">Invalid recovery code. Try again.</p>
+            `;
+            modalActions.innerHTML = '';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.textContent = 'Back';
+            cancelBtn.className = 'flex-1 bg-gray-100 hover:bg-gray-200 text-roast font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            cancelBtn.addEventListener('click', promptOwnerPin);
+
+            const verifyBtn = document.createElement('button');
+            verifyBtn.textContent = 'Verify';
+            verifyBtn.className = 'flex-1 bg-espresso hover:bg-roast text-cream font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            verifyBtn.addEventListener('click', () => {
+                const rawVal = document.getElementById('recoveryInput')?.value || '';
+                const val = rawVal.trim().toUpperCase();
+                if (val === OWNER_RECOVERY_KEY.toUpperCase()) {
+                    promptChangePin();
+                } else {
+                    document.getElementById('recoveryErrorMsg')?.classList.remove('hidden');
+                    showToast('Invalid recovery code.');
+                }
+            });
+
+            modalActions.appendChild(cancelBtn);
+            modalActions.appendChild(verifyBtn);
+            setTimeout(() => {
+                const recEl = document.getElementById('recoveryInput');
+                recEl?.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') verifyBtn.click();
+                });
+                recEl?.focus();
+            }, 50);
+        }
+
+        // Change PIN Modal
+        function promptChangePin() {
+            modalIcon.innerHTML = `<span class="text-3xl">🔑</span>`;
+            modalTitle.textContent = 'Change Owner PIN';
+            modalMessage.innerHTML = `
+                <p class="text-xs text-roast/75 mb-3">Enter a new PIN (4 to 8 characters).</p>
+                <input id="newPinInput" type="password" maxlength="8" placeholder="New PIN"
+                    class="w-full px-4 py-3 rounded-xl border border-roast/25 text-center font-mono text-base focus:outline-none focus:ring-2 focus:ring-latte" />
+            `;
+            modalActions.innerHTML = '';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.className = 'flex-1 bg-gray-100 hover:bg-gray-200 text-roast font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            cancelBtn.addEventListener('click', closeModal);
+
+            const saveBtn = document.createElement('button');
+            saveBtn.textContent = 'Save PIN';
+            saveBtn.className = 'flex-1 bg-espresso hover:bg-roast text-cream font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            saveBtn.addEventListener('click', async () => {
+                const newVal = document.getElementById('newPinInput')?.value.trim();
+                if (!newVal || newVal.length < 4) {
+                    showToast('PIN must be at least 4 characters.');
+                    return;
+                }
+                await saveOwnerPin(newVal);
+                closeModal();
+                showToast('Owner PIN updated!');
+            });
+
+            modalActions.appendChild(cancelBtn);
+            modalActions.appendChild(saveBtn);
+            customModal.classList.remove('hidden');
+            customModal.classList.add('flex');
+            setTimeout(() => {
+                const newPinEl = document.getElementById('newPinInput');
+                newPinEl?.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') saveBtn.click();
+                });
+                newPinEl?.focus();
+            }, 50);
+        }
+
+        // QR Code Generator Modal (for customers to scan)
+        function promptQrCode() {
+            const defaultUrl = window.location.href.startsWith('http') ? window.location.href : 'https://your-site-link.com';
+            modalIcon.innerHTML = `<span class="text-3xl">📱</span>`;
+            modalTitle.textContent = 'Customer QR Code';
+            modalMessage.innerHTML = `
+                <p class="text-xs text-roast/75 mb-2">Paste your live website link below to update the QR code for printing or counter display:</p>
+                <input id="qrUrlInput" type="url" value="${defaultUrl}" placeholder="https://your-website.com"
+                    class="w-full px-3 py-2 rounded-xl border border-roast/25 text-center text-xs focus:outline-none focus:ring-2 focus:ring-latte mb-3" />
+                <div class="w-full flex items-center justify-center bg-white p-3 rounded-2xl border border-roast/10 shadow-inner">
+                    <div id="qrCanvasContainer" class="flex items-center justify-center"></div>
+                </div>
+                <p class="text-[11px] font-bold text-espresso mt-2 tracking-wide">ELSA COFFEE HOUSE</p>
+            `;
+            modalActions.innerHTML = '';
+
+            const closeBtn = document.createElement('button');
+            closeBtn.textContent = 'Close';
+            closeBtn.className = 'flex-1 bg-gray-100 hover:bg-gray-200 text-roast font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            closeBtn.addEventListener('click', closeModal);
+
+            const copyBtn = document.createElement('button');
+            copyBtn.textContent = 'Copy Link';
+            copyBtn.className = 'flex-1 bg-espresso hover:bg-roast text-cream font-semibold py-2.5 px-5 rounded-xl transition cursor-pointer';
+            copyBtn.addEventListener('click', () => {
+                const urlInput = document.getElementById('qrUrlInput');
+                if (urlInput) {
+                    urlInput.select();
+                    document.execCommand('copy');
+                    showToast('Website link copied!');
+                }
+            });
+
+            modalActions.appendChild(closeBtn);
+            modalActions.appendChild(copyBtn);
+            customModal.classList.remove('hidden');
+            customModal.classList.add('flex');
+
+            const renderQr = (text) => {
+                const container = document.getElementById('qrCanvasContainer');
+                if (!container || typeof QRCode === 'undefined') return;
+                container.innerHTML = '';
+                new QRCode(container, {
+                    text: text || defaultUrl,
+                    width: 180,
+                    height: 180,
+                    colorDark: '#2C1A11',
+                    colorLight: '#FFFFFF',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            };
+
+            setTimeout(() => {
+                const urlInput = document.getElementById('qrUrlInput');
+                renderQr(urlInput?.value.trim());
+                urlInput?.addEventListener('input', (e) => {
+                    const val = e.target.value.trim();
+                    if (val) renderQr(val);
+                });
+            }, 50);
+        }
+
+        // Event Bindings
+        ownerModeTrigger.addEventListener('click', promptOwnerPin);
+        showQrBtn.addEventListener('click', promptQrCode);
+        changePinBtn.addEventListener('click', promptChangePin);
+        exitOwnerBtn.addEventListener('click', () => {
+            if (currentCustomerName) {
+                showCardPhase();
+            } else {
+                showNamePhase();
+            }
+        });
+
+        // Boot
+        initCloud();
+    </script>
+</body>
+</html>
